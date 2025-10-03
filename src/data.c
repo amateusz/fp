@@ -39,12 +39,10 @@ int fp_apply_profile(const struct FujiProfile *from, struct FujiProfile *to) {
 	to->Color = from->Color;
 	to->Sharpness = from->Sharpness;
 	to->NoisReduction = from->NoisReduction;
-
-	// None of these have been tested yet:
-	//to->Clarity = from->Clarity;
-	//to->LensModulationOpt = from->LensModulationOpt;
-	//to->ColorSpace = from->ColorSpace;
-	//to->HDR = from->HDR;
+	to->Clarity = from->Clarity;
+	to->LensModulationOpt = from->LensModulationOpt;
+	to->ColorSpace = from->ColorSpace;
+	to->HDR = from->HDR;
 	return 0;
 }
 
@@ -52,13 +50,13 @@ static int is_xprocessor5(uint32_t iop) {
 	return (iop & 0x00ffff00) == 0x00179500;
 }
 
-struct FujiLookup *fp_get_highlight_tone(struct FujiProfile *fp) {
+struct FujiLookup *fp_get_highlight_tone(const struct FujiProfile *fp) {
 	if (is_xprocessor5(fp->IOPCode)) {
 		return fp_range_p4_n4_halfs;
 	}
 	return fp_range_p4_n2;
 }
-struct FujiLookup *fp_get_shadow_tone(struct FujiProfile *fp) {
+struct FujiLookup *fp_get_shadow_tone(const struct FujiProfile *fp) {
 	if (is_xprocessor5(fp->IOPCode)) {
 		return fp_range_p4_n4_halfs;
 	}
@@ -70,19 +68,19 @@ struct FujiLookup fp_film_sim[] = {
 	{"Velvia", FP_Velvia},
 	{"Astia", FP_Astia},
 	{"Classic", FP_ClassicChrome},
-//	{"ClassicNEGA", -1},
+	{"ClassicNEGA", FP_ClassicNegative},
 	{"NEGAStd", FP_ProNegStd},
 	{"NEGAhi", FP_PRONegHi},
-	{"AcrosR", FP_AcrosR},
-	{"AcrosG", FP_AcrosG},
-	{"AcrosYe", FP_AcrosYe},
+	{"AcrosR", FP_AcrosRed},
+	{"AcrosG", FP_AcrosGreen},
+	{"AcrosYe", FP_AcrosYellow},
 	{"Acros", FP_AcrosSTD},
 	{"Eterna", FP_Eterna},
 //	{"BleachBypass", -1},
 	{"BW", FP_Monochrome},
-	{"BYe", FP_MonochromeYe},
-	{"BR", FP_MonochromeR},
-	{"BG", FP_MonochromeG},
+	{"BYe", FP_MonochromeYellow},
+	{"BR", FP_MonochromeRed},
+	{"BG", FP_MonochromeGreen},
 	{"Sepia", FP_Sepia},
 
 	// Unimplemented film simulations, just map to an older simulation
@@ -96,18 +94,28 @@ struct FujiLookup fp_on_off[] = {
 	{0, 0},
 };
 struct FujiLookup fp_drange[] = {
-	{"DR100", 100},
-	{"DR200", 200},
+	{"100", FP_DRANGE_100},
+	{"200", FP_DRANGE_200},
+	{"400", FP_DRANGE_400},
 	{0, 0},
 };
+struct FujiLookup fp_hdr[] = {
+	// those values will be passed to as todo see ref DynamicRange in d185 struct
+	{NULL, 0},
+	{"200", FP_HDR_200},
+	{"400", FP_HDR_400},
+	{"800", FP_HDR_800},
+	{"800PLUS",FP_HDR_800_PLUS},
+	{0, 0},
+};
+// also known as Wide Dynamic Range
 struct FujiLookup fp_drange_priority[] = {
-	{"OFF", 0},
-	{"WEAK", 1},
-	{0, 0},
-};
-struct FujiLookup fp_color_chrome_blue[] = {
-	{"ON", 0},
-	{"WEAK", 1},
+	{"OFF", FP_DRANGE_PRIO_OFF}, // is it used?
+	{"0", FP_DRANGE_PRIO_OFF},
+	{"P1", FP_DRANGE_PRIO_WEAK}, // WEAK
+	{"P2", FP_DRANGE_PRIO_STRONG}, // STRONG
+	{"P3", FP_DRANGE_PRIO_HDR800PLUS}, // set by HDR_PLUS (800PLUS): DR:800 + P3
+	// there is no "AUTO", auto is decided by the camera
 	{0, 0},
 };
 struct FujiLookup fp_bool[] = {
@@ -122,17 +130,26 @@ struct FujiLookup fp_grain_effect[] = {
 	{0, 0},
 };
 struct FujiLookup fp_chrome_effect[] = {
-	{"OFF", FP_CHROME_OFF},
-	{"WEAK", FP_CHROME_WEAK},
-	{"STRONG", FP_CHROME_STRONG},
+	{"OFF", FP_CHROME_FX_OFF},
+	{"WEAK", FP_CHROME_FX_WEAK},
+	{"STRONG", FP_CHROME_FX_STRONG},
+	{0, 0},
+};
+struct FujiLookup fp_color_chrome_blue[] = {
+	{"OFF", FP_COLOR_CHROME_BLUE_OFF},
+	{"WEAK", FP_COLOR_CHROME_BLUE_WEAK},
+	{"STRONG", FP_COLOR_CHROME_BLUE_STRONG},
 	{0, 0},
 };
 struct FujiLookup fp_file_type[] = {
 	{"JPG", FP_JPG},
+	{"TIF", FP_TIFF_8_BIT},
+	{"TIF_16BIT", FP_TIFF_16_BIT},
 	{0, 0},
 };
 struct FujiLookup fp_grain_effect_size[] = {
 	{"SMALL", FP_GRAIN_SIZE_SMALL},
+	{"LARGE", FP_GRAIN_SIZE_LARGE},
 	{0, 0},
 };
 struct FujiLookup fp_image_size[] = {
@@ -175,16 +192,27 @@ struct FujiLookup fp_exposure_bias[] = {
 	{"M3P00", FP_MIN_3_EV},
 	{0, 0},
 };
-struct FujiLookup fp_white_balance[] = {
-	{"AsShot", FP_WB_AsShot},
-	{"INVALID", 1},
-	{"Auto", FP_WB_Auto},
-	{"Temperature", FP_WB_Temperature},
-	{"Daylight", FP_WB_Daylight},
-	{"FLight1", 123}, // ???
+struct FujiLookup fp_white_balance_shoot_cond[] = {
+	{"ON", FB_WB_SHOOT_COND_ON},   // AS SHOT use RAW-file WB
+	{"OFF", FB_WB_SHOOT_COND_OFF}, // select from @see fp_white_balance_mode
 	{0, 0},
 };
-struct FujiLookup fp_color_temp[] = {
+struct FujiLookup fp_white_balance_mode[] = {
+	{"INVALID", FP_WB_Invalid}, // This occurs when changing film sim to Acros (?)
+	{"Custom1", FP_WB_Custom1},
+	{"Custom2", FP_WB_Custom2},
+	{"Custom3", FP_WB_Custom3},
+	{"Temperature", FP_WB_Temperature},
+	{"Daylight", FP_WB_Daylight},
+	{"Shade", FP_WB_Shade},
+	{"FLight1", FP_WB_FLUORESCENT_1},
+	{"FLight2", FP_WB_FLUORESCENT_2},
+	{"FLight3", FP_WB_FLUORESCENT_3},
+	{"Incand", FP_WB_INCANDESCENT},
+	{"Uwater", FP_WB_UNDERWATER},
+	{0, 0},
+};
+struct FujiLookup fp_white_balance_color_temp[] = {
 	{"10000K", 10000},
 	{"9100K", 9100},
 	{"8300K", 8300},
@@ -231,6 +259,45 @@ struct FujiLookup fp_range[] = {
 	{"-4", FP_MIN_4},
 	{0, 0},
 };
+struct FujiLookup fp_range_extended[] = {
+	{"18", FP_PLUS_18},
+    {"17", FP_PLUS_17},
+    {"16", FP_PLUS_16},
+    {"15", FP_PLUS_15},
+    {"14", FP_PLUS_14},
+    {"13", FP_PLUS_13},
+    {"12", FP_PLUS_12},
+    {"11", FP_PLUS_11},
+    {"10", FP_PLUS_10},
+    {"9",  FP_PLUS_9},
+    {"8",  FP_PLUS_8},
+    {"7",  FP_PLUS_7},
+    {"6",  FP_PLUS_6},
+    {"5",  FP_PLUS_5},
+    {"4",  FP_PLUS_4},
+    {"3",  FP_PLUS_3},
+    {"2",  FP_PLUS_2},
+    {"1",  FP_PLUS_1},
+    {"0",  FP_ZERO},
+    {"-1", FP_MIN_1},
+    {"-2", FP_MIN_2},
+    {"-3", FP_MIN_3},
+    {"-4", FP_MIN_4},
+    {"-5", FP_MIN_5},
+    {"-6", FP_MIN_6},
+    {"-7", FP_MIN_7},
+    {"-8", FP_MIN_8},
+    {"-9", FP_MIN_9},
+    {"-10", FP_MIN_10},
+    {"-11", FP_MIN_11},
+    {"-12", FP_MIN_12},
+    {"-13", FP_MIN_13},
+    {"-14", FP_MIN_14},
+    {"-15", FP_MIN_15},
+    {"-16", FP_MIN_16},
+    {"-17", FP_MIN_17},
+    {"-18", FP_MIN_18},
+};
 struct FujiLookup fp_noise_reduction[] = {
 	{"4", FP_NR_PLUS_4},
 	{"3", FP_NR_PLUS_3},
@@ -244,16 +311,17 @@ struct FujiLookup fp_noise_reduction[] = {
 	{0, 0},
 };
 struct FujiLookup fp_clarity[] = {
-	// This dataset hasn't been well-tested
-	{"4", 4},
-	{"3", 3},
-	{"2", 2},
-	{"1", 1},
+	{"5", FP_PLUS_5},
+	{"4", FP_PLUS_4},
+	{"3", FP_PLUS_3},
+	{"2", FP_PLUS_2},
+	{"1", FP_PLUS_1},
 	{"0", 0},
-	{"-1", 0xFFFFFFFF},
-	{"-2", 0xFFFFFFFF - 1},
-	{"-3", 0xFFFFFFFF - 2},
-	{"-4", 0xFFFFFFFF - 3},
+	{"-1", (int32_t) -FP_PLUS_1},
+	{"-2", (int32_t) -FP_PLUS_2},
+	{"-3", (int32_t) -FP_PLUS_3},
+	{"-4", (int32_t) -FP_PLUS_4},
+	{"-5", (int32_t) -FP_PLUS_5},
 	{0, 0},
 };
 struct FujiLookup fp_range_p4_n2[] = {
@@ -286,9 +354,13 @@ struct FujiLookup fp_range_p4_n4_halfs[] = {
 	{"-4", FP_MIN_4},
 	{0, 0},
 };
+struct FujiLookup fp_lens_modulation[] = {
+	{"ON", FB_LENS_MODULATION_ON},
+	{"OFF", FB_LENS_MODULATION_OFF},
+	{0, 0},
+};
 struct FujiLookup fp_color_space[] = {
 	{"sRGB", 1},
-	{"Adobe sRGB", 2}, // TODO: ???
-	{"AdobeRGB", 3}, // TODO: ???
+	{"AdobeRGB", 2}, // "Adobe RGB"
 	{0, 0},
 };

@@ -78,7 +78,7 @@ int parse_raw_files(void) {
 			rc = fp_parse_d185(d185_buf, (int)file_size, &fp);
 			if (rc) return rc;
 
-			rc = fp_dump_struct(stdout, &fp);
+			rc = fp_dump_struct(stdout, FP_FORMAT_XML, &fp);
 			if (rc) return rc;
 
 			free(buffer);

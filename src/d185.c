@@ -49,16 +49,15 @@ int validate_prop(uint32_t value, uint32_t *output, struct FujiLookup *tbl) {
 	return -1;
 }
 
-static int parse_prop(struct FujiProfile *fp, int idx, uint32_t value) {
+static int set_conv_profile_property_from_d185(struct FujiProfile *fp, int idx, uint32_t value) {
 	switch (idx) {
 	case 0:
 		// 2
-		fp->ShootingCondition = value; 
+		fp->ShootingCondition = value;
 		return 0;
 	case 1:
-		// 7
-		fp->FileType = value;
-		return 0;
+		// Note: TIF and TIF_16BIT inhibit ImageSize, ImageQuality
+		return validate_prop(value, &fp->FileType, fp_file_type);
 	case 2:
 		return validate_prop(value, &fp->ImageSize, fp_image_size);
 	case 3:
@@ -66,27 +65,47 @@ static int parse_prop(struct FujiProfile *fp, int idx, uint32_t value) {
 	case 4:
 		return validate_prop(value, &fp->ExposureBias, fp_exposure_bias);
 	case 5:
+		// can only select equal or lower than in RAW
+		// Note: shared with HDR field. HDR rejects drange. can go up to HDR800 (800)
+		// HDR_PLUS = 800 + drange_prio = 3
 		return validate_prop(value, &fp->DynamicRange, fp_drange);
 	case 6:
+		// Note: inhibits: DynamicRange (keeps original)
+		// 		 rejects: HighlightTone (sets 0), ShadowTone (sets 0)
 		return validate_prop(value, &fp->WideDRange, fp_drange_priority);
 	case 7:
 		return validate_prop(value, &fp->FilmSimulation, fp_film_sim);
 	case 8:
-		return validate_prop(value, &fp->GrainEffect, fp_grain_effect);
+		// Note: FP_GRAIN_OFF inhibits FujiGrainEffectSize
+		int rc;
+		uint32_t value_no_grain_size = value;
+		if (value_no_grain_size > FP_GRAIN_STRONG) {
+			value_no_grain_size -= FP_GRAIN_SIZE_LARGE;
+		}
+		rc = validate_prop(value_no_grain_size , &fp->GrainEffect, fp_grain_effect);
+		rc |= validate_prop((value - value_no_grain_size) , &fp->GrainEffectSize, fp_grain_effect_size);
+		return rc;
 	case 9:
-		fp->SmoothSkinEffect = value; // TODO
-		return 0;
+		// COLOR CHROME EFFECT
+		return validate_prop(value, &fp->ChromeEffect, fp_chrome_effect);
 	case 10:
+		// use as shot (wb shoot condition)
+		// 1 - ON
+		// 2 - OFF (fp override)
 		fp->WBShootCond = value; // TODO
-		return 0;
+		// precedence: WBShootCond, WhiteBalance, WBColorTemp
+		return validate_prop(value, &fp->WBShootCond, fp_white_balance_shoot_cond);
 	case 11:
-		return validate_prop(value, &fp->WhiteBalance, fp_white_balance);
+		return validate_prop(value, &fp->WhiteBalance, fp_white_balance_mode);
+		// Note: inhibits prop 14, unless WB_TEMPERATURE
 	case 12:
-		return validate_prop(value, &fp->WBShiftR, fp_range);
+		return validate_prop(value, &fp->WBShiftR, fp_range_extended);
+		// increments -9/+9
 	case 13:
-		return validate_prop(value, &fp->WBShiftB, fp_range);
+		return validate_prop(value, &fp->WBShiftB, fp_range_extended);
+		// increments -9/+9
 	case 14:
-		return validate_prop(value, &fp->WBColorTemp, fp_color_temp);
+		return validate_prop(value, &fp->WBColorTemp, fp_white_balance_color_temp);
 	case 15:
 		return validate_prop(value, &fp->HighlightTone, fp_get_highlight_tone(fp));
 	case 16:
@@ -98,22 +117,40 @@ static int parse_prop(struct FujiProfile *fp, int idx, uint32_t value) {
 	case 19:
 		return validate_prop(value, &fp->NoisReduction, fp_noise_reduction);
 	case 20:
-		return validate_prop(value, &fp->Clarity, fp_clarity);
+		// Lens modulation
+		// 1 - ON
+		// 2 - OFF
+		return validate_prop(value, &fp->LensModulationOpt, fp_lens_modulation);
 	case 21:
 		return validate_prop(value, &fp->ColorSpace, fp_color_space);
 	case 22:
-		// HDR??
+		// something with WB presets
+		//				22				25
+		// take some "random values", that are reset to 0, when setting WB shift
+		// e.g.
+		// AsShot		0x08B08000		0x004F4005
+		// Underwater	0x08FA2B80		0x08FA2B10
+		// Incadecent	0x095C7000		0x004F4005	
+		// Shade		0x18C7A858		0x0
+		// Daylight		0x09026000		0x004F4005
+		// Fluo-1		0x097D3000		0x004F4005
+		// 
+		// or if Acros or Monochrome, then: WC (WARM-COOL) shift in 0.1 steps up to +/-180
+		return validate_prop(value, &fp->BlackImageTone, fp_range_extended);
 	case 23:
-		// DigitalTeleConv??
+		return 0; // TODO, unknown
 	case 24:
-		// PortraitEnhancer
+		// COLOR CHROME FX BLUE
+		return validate_prop(value, &fp->ColorChromeBlue, fp_color_chrome_blue);
 	case 25:
-		// Something to do with RejectedValue?
+		// see prop 22 above
+		// or if Acros or Monochrome, then: MG (MAGENTA-GREEN) shift up to +/-180
+		return validate_prop(value, &fp->MonochromaticColor_RG, fp_range_extended);
 	case 26:
+		return validate_prop(value, &fp->Clarity, fp_clarity);
 	case 27:
 	case 28:
-		// ????
-		return 0;
+		return 0; // TODO, unknown
 	default:
 		return -1;
 	}
@@ -124,8 +161,7 @@ static int get_prop(const struct FujiProfile *fp, int idx, uint32_t *value) {
 		(*value) = 0x2;
 		return 0;
 	case 1:
-		(*value) = 0x7;
-		return 0;
+		return validate_prop(fp->FileType, value, fp_file_type);
 	case 2:
 		return validate_prop(fp->ImageSize, value, fp_image_size);
 	case 3:
@@ -139,21 +175,26 @@ static int get_prop(const struct FujiProfile *fp, int idx, uint32_t *value) {
 	case 7:
 		return validate_prop(fp->FilmSimulation, value, fp_film_sim);
 	case 8:
-		return validate_prop(fp->GrainEffect, value, fp_grain_effect);
+		// this binary property is composed of 2 XML properties
+		int rc;
+		uint32_t value_size;
+		rc = validate_prop(fp->GrainEffect, value, fp_grain_effect);
+		rc |= validate_prop(fp->GrainEffectSize, &value_size, fp_grain_effect_size);
+		*value += value_size;
+		return rc;
 	case 9:
 		(*value) = fp->SmoothSkinEffect;
 		return 0;
 	case 10:
-		(*value) = fp->WBShootCond;
-		return 0;
+		return validate_prop(fp->WBShootCond, value, fp_white_balance_shoot_cond);
 	case 11:
-		return validate_prop(fp->WhiteBalance, value, fp_white_balance);
+		return validate_prop(fp->WhiteBalance, value, fp_white_balance_mode);
 	case 12:
-		return validate_prop(fp->WBShiftR, value, fp_range);
+		return validate_prop(fp->WBShiftR, value, fp_range_extended);
 	case 13:
-		return validate_prop(fp->WBShiftB, value, fp_range);
+		return validate_prop(fp->WBShiftB, value, fp_range_extended);
 	case 14:
-		return validate_prop(fp->WBColorTemp, value, fp_color_temp);
+		return validate_prop(fp->WBColorTemp, value, fp_white_balance_color_temp);
 	case 15:
 		return validate_prop(fp->HighlightTone, value, fp_get_highlight_tone(fp));
 	case 16:
@@ -169,12 +210,23 @@ static int get_prop(const struct FujiProfile *fp, int idx, uint32_t *value) {
 	case 21:
 		return validate_prop(fp->ColorSpace, value, fp_color_space);
 	case 22:
+		return validate_prop(fp->BlackImageTone, value, fp_range_extended);
 	case 23:
+		// TODO, unknown
+		(*value) = 0; 
+		return 0;
 	case 24:
+		return validate_prop(fp->ChromeEffect, value, fp_chrome_effect);
 	case 25:
+		return validate_prop(fp->MonochromaticColor_RG, value, fp_range_extended);
 	case 26:
+		return validate_prop(fp->Clarity, value, fp_clarity);
 	case 27:
+		// TODO, unknown
+		(*value) = 0;
+		return 0;
 	case 28:
+		// TODO, unknown
 		(*value) = 0;
 		return 0;
 	default:
@@ -203,6 +255,8 @@ int fp_create_d185(const struct FujiProfile *fp, uint8_t *bin, int len) {
 	for (int i = 0; i < 0x1d; i++) {
 		uint32_t value;
 		int rc = get_prop(fp, i, &value);
+		printf("get prop %d: %lu\n", i, value);
+
 		if (rc) {
 			fp_set_error("Error packing property %d", i);
 			return rc;
@@ -255,10 +309,16 @@ int fp_parse_d185(const uint8_t *bin, int len, struct FujiProfile *fp) {
 		} else {
 			of += read_u32(bin + of, &value);
 		}
-		int rc = parse_prop(fp, i, value);
+		int rc = set_conv_profile_property_from_d185(fp, i, value);
+		printf("parsed %d:\t%lu\n", i , value);
 		if (rc) {
-			fp_set_error("Error parsing property of value %x at index %d", value, i);
-			return -1;
+			if (value == 0) {
+				printf("Warning: parsed property is empty at index %d\n", i);
+			} else {
+				fp_set_error("Error parsing property of value %x at index %d", value, i);
+				printf("Error parsing property of value %x at index %d\n", value, i);
+				return -1;
+			}
 		}
 	}
 
