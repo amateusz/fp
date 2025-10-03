@@ -323,6 +323,7 @@ struct FujiLookup {
 };
 
 extern struct FujiLookup fp_film_sim[];
+extern struct FujiLookup fp_struct_ver[];
 extern struct FujiLookup fp_on_off[];
 extern struct FujiLookup fp_bool[];
 extern struct FujiLookup fp_grain_effect[];

@@ -14,29 +14,63 @@ static int dump_property(FILE* f, const enum FpDumpFormat fmt, const char* label
 {
     if (tbl == NULL) {
         if (!strcmp(label, "IOPCode")) {
-            fprintf(f, "  <%s>%04X</%s>\n", label, value, label);
+            // hex
+            switch (fmt) {
+                case FP_FORMAT_XML:
+                    fprintf(f, "  <%s>%04X</%s>\n", label, value, label);
+                    break;
+                case FP_FORMAT_HUMAN_READABLE:
+                    fprintf(f, "%23s:   %04X\n", label, value);
+                    break;
+            }
+        } else if (!strcmp(label, "SerialNumber")) {
+            // string
+              switch (fmt) {
+                case FP_FORMAT_XML:
+                    fprintf(f, "  <%s>%s</%s>\n", label, value, label);
+                    break;
+                case FP_FORMAT_HUMAN_READABLE:
+                    fprintf(f, "%23s: \"%s\"\n", label, value);
+                    break;
+            }
         } else {
-            fprintf(f, "  <%s>%d</%s>\n", label, value, label);
+            // signed int (which should be fine for unsigned ints as well, since they are rarely that big)
+            switch (fmt) {
+                case FP_FORMAT_XML:
+                    fprintf(f, "  <%s>%d</%s>\n", label, value, label);
+                    break;
+                case FP_FORMAT_HUMAN_READABLE:
+                    fprintf(f, "%23s: %10ld (no lookup)\n", label, value);
+                    break;
+            }           
         }
         return 0;
     } else {
         for (int i = 0; tbl[i].key != 0; i++) {
             if (tbl[i].value == value) {
-                fprintf(f, "  <%s>%s</%s>\n", label, tbl[i].key, label);
-                return 0;
+                switch (fmt) {
+                case FP_FORMAT_XML:
+                    fprintf(f, "  <%s>%s</%s>\n", label, tbl[i].key, label);
+                    break;
+                case FP_FORMAT_HUMAN_READABLE:
+                    fprintf(f, "%23s: %10s\n", label, tbl[i].key);
+                    break;
+                }           
+                return 0;    
+            } else {
+                fp_set_error("Invalid value %x for %s\n", value, label);
+                return -1;
             }
         }
-        fp_set_error("Invalid value %x for %s\n", value, label);
-        return -1;
     }
 }
 
 int fp_dump_struct(FILE* f, const enum FpDumpFormat fmt, const struct FujiProfile* fp)
 {
     int rc = 0;
-    rc |= dump_property(f, fmt, "StructVer", fp->StructVer, NULL);
-    fprintf(f, "  <%s>%s</%s>\n", "SerialNumber", fp->SerialNumber, "SerialNumber");
-    fprintf(f, "  <%s>%04X</%s>\n", "", fp->IOPCode, "IOPCode");
+    rc |= dump_property(f, fmt, "StructVer", fp->StructVer, fp_struct_ver);
+    // rc |= dump_property(f, fmt, "SerialNumber", fp->SerialNumber, NULL);
+    rc |= dump_property(f, fmt, "IOPCode", fp->IOPCode, NULL);
     rc |= dump_property(f, fmt, "TetherRAWConditonCode", fp->TetherRAWConditonCode, NULL);
     rc |= dump_property(f, fmt, "Editable", fp->Editable, fp_bool);
     rc |= dump_property(f, fmt, "ShootingCondition", fp->ShootingCondition, NULL);
@@ -119,13 +153,8 @@ static int parse_conv_profile_property(struct FujiProfile* fp, const char* key, 
             return -1;
         fp->IOPCode = strtoul(value, NULL, 16);
     } else if (!strcmp(key, "StructVer")) {
-        if (value == NULL)
-            return -1;
         // Should always be 0x10000
-        if (!strcmp(value, "65536")) {
-            return 0;
-        }
-        return -1;
+        return validate_lookup(value, &fp->StructVer, fp_struct_ver);
     } else if (!strcmp(key, "FileType")) {
         return validate_lookup(value, &fp->FileType, fp_file_type);
     } else if (!strcmp(key, "ImageSize")) {
@@ -400,8 +429,6 @@ int fp_parse_fp1(const char* path, struct FujiProfile* fp)
 
     sanitize_parsed_conv_profile(fp);
             
-    printf("Parsed XML profile:\n");
-    fp_dump_struct(stdout, FP_FORMAT_XML, fp);
-
-    return 0;
+    printf("-----\nParsed XML profile:\n");
+    return fp_dump_struct(stdout, FP_FORMAT_HUMAN_READABLE, fp);
 }

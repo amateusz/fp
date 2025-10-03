@@ -88,6 +88,10 @@ struct FujiLookup fp_film_sim[] = {
 
 	{0, 0},
 };
+struct FujiLookup fp_struct_ver[] = {
+	"65536", 0x10000,
+	{0, 0},
+};
 struct FujiLookup fp_on_off[] = {
 	{"ON", FP_ON},
 	{"OFF", FP_OFF},
