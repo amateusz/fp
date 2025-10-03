@@ -57,10 +57,16 @@ static int dump_property(FILE* f, const enum FpDumpFormat fmt, const char* label
                     break;
                 }           
                 return 0;    
-            } else {
-                fp_set_error("Invalid value %x for %s\n", value, label);
-                return -1;
             }
+        }
+        // if not found in lookup
+        if (value == 0) {
+            // 0 is kind of special, as d185 can be 0, when NA/ignore
+            fprintf(f, "%23s: %10d (outside of lookup)\n", label, value);
+            return 0;    
+        } else {
+            fp_set_error("Invalid value %x for %s\n", value, label);
+            return -1;
         }
     }
 }
