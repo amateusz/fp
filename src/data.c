@@ -13,6 +13,8 @@ void fp_set_error(const char *fmt, ...) {
 }
 
 int fp_apply_profile(const struct FujiProfile *from, struct FujiProfile *to) {
+	// do not copy IOP, it is set by the PTP command
+	to->Editable = from->Editable;
 	to->ShootingCondition = from->ShootingCondition;
 	to->FileType = from->FileType;
 	to->ImageSize = from->ImageSize;
@@ -160,9 +162,9 @@ struct FujiLookup fp_image_size[] = {
 	{"L3x2", FP_L3x2},
 	{"L16x9", FP_L16x9},
 	{"L1x1", FP_L1x1},
-	{"L3x2", FP_M1x1},
-	{"L16x9", FP_M16x9},
-	{"L1x1", FP_M1x1},
+	{"M3x2", FP_M1x1},
+	{"M16x9", FP_M16x9},
+	{"M1x1", FP_M1x1},
 	{"S3x2", FP_S1x1},
 	{"S16x9", FP_S16x9},
 	{"S1x1", FP_S1x1},
