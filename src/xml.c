@@ -264,7 +264,7 @@ static int parse_conv_profile_property(struct FujiProfile* fp, const char* key, 
             return 0;
         }
     } else if (!strcmp(key, "LensModulationOpt")) {
-        return validate_lookup(value, &fp->WBShootCond, fp_lens_modulation);
+        return validate_lookup(value, &fp->LensModulationOpt, fp_lens_modulation);
     } else if (!strcmp(key, "ColorSpace")) {
         return validate_lookup(value, &fp->ColorSpace, fp_color_space);
     } else if (!strcmp(key, "DigitalTeleConv")) {
