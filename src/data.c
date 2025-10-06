@@ -12,7 +12,7 @@ void fp_set_error(const char *fmt, ...) {
 	va_end(args);
 }
 
-int fp_apply_profile(const struct FujiProfile *from, struct FujiProfile *to) {
+int fp_merge_profile(const struct FujiProfile *from, struct FujiProfile *to) {
 	// do not copy IOP, it is set by the PTP command
 	to->Editable = from->Editable;
 	to->ShootingCondition = from->ShootingCondition;
@@ -97,6 +97,11 @@ struct FujiLookup fp_struct_ver[] = {
 struct FujiLookup fp_on_off[] = {
 	{"ON", FP_ON},
 	{"OFF", FP_OFF},
+	{0, 0},
+};
+struct FujiLookup fp_shooting_condition[] = {
+	{"ON", FP_SHOOTING_CONIDITION_ON},
+	{"OFF", FP_SHOOTING_CONIDITION_OFF},
 	{0, 0},
 };
 struct FujiLookup fp_drange[] = {
@@ -205,6 +210,7 @@ struct FujiLookup fp_white_balance_shoot_cond[] = {
 };
 struct FujiLookup fp_white_balance_mode[] = {
 	{"INVALID", FP_WB_Invalid}, // This occurs when changing film sim to Acros (?)
+	{"Auto", FP_WB_Auto},
 	{"Custom1", FP_WB_Custom1},
 	{"Custom2", FP_WB_Custom2},
 	{"Custom3", FP_WB_Custom3},
@@ -265,7 +271,28 @@ struct FujiLookup fp_range[] = {
 	{"-4", FP_MIN_4},
 	{0, 0},
 };
-struct FujiLookup fp_range_extended[] = {
+struct FujiLookup fp_range_wb_shift[] = {
+    {"9",  FP_PLUS_9},
+    {"8",  FP_PLUS_8},
+    {"7",  FP_PLUS_7},
+    {"6",  FP_PLUS_6},
+    {"5",  FP_PLUS_5},
+    {"4",  FP_PLUS_4},
+    {"3",  FP_PLUS_3},
+    {"2",  FP_PLUS_2},
+    {"1",  FP_PLUS_1},
+    {"0",  FP_ZERO},
+    {"-1", FP_MIN_1},
+    {"-2", FP_MIN_2},
+    {"-3", FP_MIN_3},
+    {"-4", FP_MIN_4},
+    {"-5", FP_MIN_5},
+    {"-6", FP_MIN_6},
+    {"-7", FP_MIN_7},
+    {"-8", FP_MIN_8},
+    {"-9", FP_MIN_9},
+};
+struct FujiLookup fp_range_mono_shift_warm_cold[] = {
 	{"18", FP_PLUS_18},
     {"17", FP_PLUS_17},
     {"16", FP_PLUS_16},
@@ -303,6 +330,47 @@ struct FujiLookup fp_range_extended[] = {
     {"-16", FP_MIN_16},
     {"-17", FP_MIN_17},
     {"-18", FP_MIN_18},
+	{0, 0},
+};
+struct FujiLookup fp_range_mono_green_magenta[] = {
+	{"18", FP_PLUS_18},
+    {"17", FP_PLUS_17},
+    {"16", FP_PLUS_16},
+    {"15", FP_PLUS_15},
+    {"14", FP_PLUS_14},
+    {"13", FP_PLUS_13},
+    {"12", FP_PLUS_12},
+    {"11", FP_PLUS_11},
+    {"10", FP_PLUS_10}, // this is not correct yet. "1" yields 10 (100)
+    {"9",  FP_PLUS_9},
+    {"8",  FP_PLUS_8},
+    {"7",  FP_PLUS_7},
+    {"6",  FP_PLUS_6},
+    {"5",  FP_PLUS_5},
+    {"4",  FP_PLUS_4},
+    {"3",  FP_PLUS_3},
+    {"2",  FP_PLUS_2},
+    {"1",  FP_PLUS_1},  // this yields 10 (100). 1 (10) is achived by self-closing tag (NULL)
+    {"0",  FP_ZERO},
+    {"-1", FP_MIN_1},
+    {"-2", FP_MIN_2},
+    {"-3", FP_MIN_3},
+    {"-4", FP_MIN_4},
+    {"-5", FP_MIN_5},
+    {"-6", FP_MIN_6},
+    {"-7", FP_MIN_7},
+    {"-8", FP_MIN_8},
+    {"-9", FP_MIN_9},
+    {"-10", FP_MIN_10},
+    {"-11", FP_MIN_11},
+    {"-12", FP_MIN_12},
+    {"-13", FP_MIN_13},
+    {"-14", FP_MIN_14},
+    {"-15", FP_MIN_15},
+    {"-16", FP_MIN_16},
+    {"-17", FP_MIN_17},
+    {"-18", FP_MIN_18},
+	{0, 0},
 };
 struct FujiLookup fp_noise_reduction[] = {
 	{"4", FP_NR_PLUS_4},

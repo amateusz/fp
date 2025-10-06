@@ -138,6 +138,11 @@ enum FujiOnOff {
 	FP_ON = 1,
 };
 
+enum FujiShootingCondition {
+	FP_SHOOTING_CONIDITION_ON = 1,
+	FP_SHOOTING_CONIDITION_OFF = 2,
+};
+
 enum FujiBool {
 	FP_FALSE = 0,
 	FP_TRUE = 1,
@@ -238,8 +243,10 @@ struct FujiProfile {
 	/// @brief FP_TRUE or FP_FALSE
 	uint32_t Editable;
 	/// @brief FP_ON or FP_OFF, in practice X-RAW Studio desktop always sets it to FP_OFF
-	uint32_t ShootingCondition;
-	/// @see struct File
+	/// @details This is pretty bizarre: you cannot really set this from X-RAW Studio app. But if you set it manually,
+	///			 it will be sent as a D185 property, and it will inhibit your conv profile to be applied
+	uint32_t ShootingCondition; // if you send on (len 8), off (len 9), but retunred then is 1 (ON) or 2 (OFF)
+	/// @note TIF and TIF_16BIT values inhibit ImageSize, ImageQuality
 	uint32_t FileType;
 	uint32_t ImageSize;
 	uint32_t RotationAngle;
@@ -248,8 +255,8 @@ struct FujiProfile {
 	uint32_t DynamicRange;
 	uint32_t WideDRange;
 	uint32_t FilmSimulation;	
-	int32_t BlackImageTone; /// actually Monochrome color: Warm-Cold tint. stored as 10x value in the UI
-	int32_t MonochromaticColor_RG; /// actually Monochrome color: Green-Magenta tint. stored as 10x value in the UI
+	int32_t BlackImageTone; /// actually Monochrome color: Warm-Cold tint.
+	int32_t MonochromaticColor_RG; /// actually Monochrome color: Green-Magenta tint.
 	uint32_t GrainEffect;
 	uint32_t GrainEffectSize;
 	uint32_t ChromeEffect; // COLOR CHROME EFFECT, CCR
@@ -266,11 +273,12 @@ struct FujiProfile {
 	int32_t Sharpness;
 	int32_t NoisReduction;
 	int32_t Clarity;
-	uint32_t LensModulationOpt;
+	uint32_t LensModulationOpt; // Should only be selectable when X-mount lens is coded in RAF file
 	uint32_t ColorSpace;
-	uint32_t HDR;
-	uint32_t DigitalTeleConv;
-	uint32_t PortraitEnhancer;
+	uint32_t HDR; // only applies to HDR photos, which are a composite of multiple photos in one RAF file
+	uint32_t DigitalTeleConv; // digital zoom present in X-T5, at least. Manual lists [OFF, 1.4x, 2.0x]
+	uint32_t PortraitEnhancer; // something present in X-T200 X-A7 as a slider and in X-M5 as [OFF, WEAK, MEDIUM, STRONG]
+
 };
 
 // This is here for reference
@@ -297,7 +305,7 @@ struct __attribute__((packed)) FujiBinaryProfile {
 			uint32_t ImageQuality; // 3
 			uint32_t ExposureBias; // 4
 			uint32_t DynamicRange; // 5
-			uint32_t WideDRange; // 6 (D RangePriority)
+			uint32_t WideDRange; // 6
 			uint32_t FilmSimulation; // 7
 			uint32_t GrainEffect; // 8
 			uint32_t GrainEffectSize; // also 8
@@ -325,6 +333,7 @@ struct FujiLookup {
 extern struct FujiLookup fp_film_sim[];
 extern struct FujiLookup fp_struct_ver[];
 extern struct FujiLookup fp_on_off[];
+extern struct FujiLookup fp_shooting_condition[];
 extern struct FujiLookup fp_bool[];
 extern struct FujiLookup fp_grain_effect[];
 extern struct FujiLookup fp_grain_effect_size[];
@@ -337,7 +346,9 @@ extern struct FujiLookup fp_white_balance_shoot_cond[];
 extern struct FujiLookup fp_white_balance_mode[];
 extern struct FujiLookup fp_white_balance_color_temp[];
 extern struct FujiLookup fp_range[];
-extern struct FujiLookup fp_range_extended[];
+extern struct FujiLookup fp_range_wb_shift[];
+extern struct FujiLookup fp_range_mono_shift_warm_cold[];
+extern struct FujiLookup fp_range_mono_green_magenta[];
 extern struct FujiLookup fp_color_space[];
 extern struct FujiLookup fp_range_p4_n2[];
 extern struct FujiLookup fp_drange[];
@@ -376,7 +387,7 @@ int fp_create_d185(const struct FujiProfile *fp, uint8_t *bin, int len);
 
 /// @brief Merge a profile 'from' into 'to'
 /// @returns non-zero for error
-int fp_apply_profile(const struct FujiProfile *from, struct FujiProfile *to);
+int fp_merge_profile(const struct FujiProfile *from, struct FujiProfile *to);
 
 /// @brief Print fp
 void fp_print_profile(const struct FujiProfile *fp);

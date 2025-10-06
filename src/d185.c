@@ -46,17 +46,18 @@ int validate_prop(uint32_t value, uint32_t *output, struct FujiLookup *tbl) {
 			return 0;
 		}
 	}
+	if (value == 0) {
+		// 0 is kind of special, as a d185 property can be 0, when NA/ignore
+		return 0;
+	}
 	return -1;
 }
 
-static int set_conv_profile_property_from_d185(struct FujiProfile *fp, int idx, uint32_t value) {
+static int d185_property_to_fp(struct FujiProfile *fp, int idx, uint32_t value) {
 	switch (idx) {
 	case 0:
-		// 2
-		fp->ShootingCondition = value;
-		return 0;
+		return validate_prop(value, &fp->ShootingCondition, fp_shooting_condition);
 	case 1:
-		// Note: TIF and TIF_16BIT inhibit ImageSize, ImageQuality
 		return validate_prop(value, &fp->FileType, fp_file_type);
 	case 2:
 		return validate_prop(value, &fp->ImageSize, fp_image_size);
@@ -90,8 +91,6 @@ static int set_conv_profile_property_from_d185(struct FujiProfile *fp, int idx, 
 		return validate_prop(value, &fp->ChromeEffect, fp_chrome_effect);
 	case 10:
 		// use as shot (wb shoot condition)
-		// 1 - ON
-		// 2 - OFF (fp override)
 		fp->WBShootCond = value; // TODO
 		// precedence: WBShootCond, WhiteBalance, WBColorTemp
 		return validate_prop(value, &fp->WBShootCond, fp_white_balance_shoot_cond);
@@ -99,11 +98,9 @@ static int set_conv_profile_property_from_d185(struct FujiProfile *fp, int idx, 
 		return validate_prop(value, &fp->WhiteBalance, fp_white_balance_mode);
 		// Note: inhibits prop 14, unless WB_TEMPERATURE
 	case 12:
-		return validate_prop(value, &fp->WBShiftR, fp_range_extended);
-		// increments -9/+9
+		return validate_prop(value, &fp->WBShiftR, fp_range_wb_shift);
 	case 13:
-		return validate_prop(value, &fp->WBShiftB, fp_range_extended);
-		// increments -9/+9
+		return validate_prop(value, &fp->WBShiftB, fp_range_wb_shift);
 	case 14:
 		return validate_prop(value, &fp->WBColorTemp, fp_white_balance_color_temp);
 	case 15:
@@ -117,9 +114,6 @@ static int set_conv_profile_property_from_d185(struct FujiProfile *fp, int idx, 
 	case 19:
 		return validate_prop(value, &fp->NoisReduction, fp_noise_reduction);
 	case 20:
-		// Lens modulation
-		// 1 - ON
-		// 2 - OFF
 		return validate_prop(value, &fp->LensModulationOpt, fp_lens_modulation);
 	case 21:
 		return validate_prop(value, &fp->ColorSpace, fp_color_space);
@@ -136,7 +130,7 @@ static int set_conv_profile_property_from_d185(struct FujiProfile *fp, int idx, 
 		// Fluo-1		0x097D3000		0x004F4005
 		// 
 		// or if Acros or Monochrome, then: WC (WARM-COOL) shift in 0.1 steps up to +/-180
-		return validate_prop(value, &fp->BlackImageTone, fp_range_extended);
+		return validate_prop(value, &fp->BlackImageTone, fp_range_mono_shift_warm_cold);
 	case 23:
 		return 0; // TODO, unknown
 	case 24:
@@ -145,7 +139,7 @@ static int set_conv_profile_property_from_d185(struct FujiProfile *fp, int idx, 
 	case 25:
 		// see prop 22 above
 		// or if Acros or Monochrome, then: MG (MAGENTA-GREEN) shift up to +/-180
-		return validate_prop(value, &fp->MonochromaticColor_RG, fp_range_extended);
+		return validate_prop(value, &fp->MonochromaticColor_RG, fp_range_mono_green_magenta);
 	case 26:
 		return validate_prop(value, &fp->Clarity, fp_clarity);
 	case 27:
@@ -155,11 +149,11 @@ static int set_conv_profile_property_from_d185(struct FujiProfile *fp, int idx, 
 		return -1;
 	}
 }
+
 static int get_prop(const struct FujiProfile *fp, int idx, uint32_t *value) {
 	switch (idx) {
 	case 0:
-		(*value) = 0x2;
-		return 0;
+		return validate_prop(fp->ShootingCondition, value, fp_shooting_condition);
 	case 1:
 		return validate_prop(fp->FileType, value, fp_file_type);
 	case 2:
@@ -183,16 +177,15 @@ static int get_prop(const struct FujiProfile *fp, int idx, uint32_t *value) {
 		*value += value_size;
 		return rc;
 	case 9:
-		(*value) = fp->SmoothSkinEffect;
-		return 0;
+		return validate_prop(fp->ChromeEffect, value, fp_chrome_effect);
 	case 10:
 		return validate_prop(fp->WBShootCond, value, fp_white_balance_shoot_cond);
 	case 11:
 		return validate_prop(fp->WhiteBalance, value, fp_white_balance_mode);
 	case 12:
-		return validate_prop(fp->WBShiftR, value, fp_range_extended);
+		return validate_prop(fp->WBShiftR, value, fp_range_wb_shift);
 	case 13:
-		return validate_prop(fp->WBShiftB, value, fp_range_extended);
+		return validate_prop(fp->WBShiftB, value, fp_range_wb_shift);
 	case 14:
 		return validate_prop(fp->WBColorTemp, value, fp_white_balance_color_temp);
 	case 15:
@@ -206,19 +199,19 @@ static int get_prop(const struct FujiProfile *fp, int idx, uint32_t *value) {
 	case 19:
 		return validate_prop(fp->NoisReduction, value, fp_noise_reduction);
 	case 20:
-		return validate_prop(fp->Clarity, value, fp_clarity);
+		return validate_prop(fp->LensModulationOpt, value, fp_lens_modulation);
 	case 21:
 		return validate_prop(fp->ColorSpace, value, fp_color_space);
 	case 22:
-		return validate_prop(fp->BlackImageTone, value, fp_range_extended);
+		return validate_prop(fp->BlackImageTone, value, fp_range_mono_shift_warm_cold);
 	case 23:
 		// TODO, unknown
 		(*value) = 0; 
 		return 0;
 	case 24:
-		return validate_prop(fp->ChromeEffect, value, fp_chrome_effect);
+		return validate_prop(fp->ColorChromeBlue, value, fp_color_chrome_blue);
 	case 25:
-		return validate_prop(fp->MonochromaticColor_RG, value, fp_range_extended);
+		return validate_prop(fp->MonochromaticColor_RG, value, fp_range_mono_green_magenta);
 	case 26:
 		return validate_prop(fp->Clarity, value, fp_clarity);
 	case 27:
@@ -235,9 +228,15 @@ static int get_prop(const struct FujiProfile *fp, int idx, uint32_t *value) {
 }
 
 int fp_create_d185(const struct FujiProfile *fp, uint8_t *bin, int len) {
-	if (!(len >= 0x274)) return -1;
+	const size_t outgoing_fp_n_props = 0x1D;
+
+	if (!(len >= 0x274)) {
+		return -1;
+	}
+
 	int of = 0;
-	of += write_u16(bin + of, 0x1d);
+	of += write_u16(bin + of, outgoing_fp_n_props);
+
 
 	char temp_iop_code[64];
 	snprintf(temp_iop_code, sizeof(temp_iop_code), "%08X", fp->IOPCode);
@@ -252,7 +251,7 @@ int fp_create_d185(const struct FujiProfile *fp, uint8_t *bin, int len) {
 		of += write_u8(bin + of, 0x0);
 	}
 
-	for (int i = 0; i < 0x1d; i++) {
+	for (int i = 0; i < (int)outgoing_fp_n_props; i++) {
 		uint32_t value;
 		int rc = get_prop(fp, i, &value);
 		printf("get prop %d: %lu\n", i, value);
@@ -299,6 +298,8 @@ int fp_parse_d185(const uint8_t *bin, int len, struct FujiProfile *fp) {
 	}
 
 	fp->IOPCode = iop_code;
+	printf("Parsing 0xD185 struct. %d properties\n", n_props);
+	printf("IOPCode: \"%08X\" (len %d)\n", fp->IOPCode, str_len);
 
 	of = 0x201;
 	for (int i = 0; i < (int)n_props; i++) {
@@ -309,7 +310,7 @@ int fp_parse_d185(const uint8_t *bin, int len, struct FujiProfile *fp) {
 		} else {
 			of += read_u32(bin + of, &value);
 		}
-		int rc = set_conv_profile_property_from_d185(fp, i, value);
+		int rc = d185_property_to_fp(fp, i, value);
 		printf("parsed %d:\t%lu\n", i , value);
 		if (rc) {
 			if (value == 0) {

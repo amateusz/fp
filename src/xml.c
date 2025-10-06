@@ -88,8 +88,8 @@ int fp_dump_struct(FILE* f, const enum FpDumpFormat fmt, const struct FujiProfil
     rc |= dump_property(f, fmt, "DynamicRange", fp->DynamicRange, fp_drange);
     rc |= dump_property(f, fmt, "WideDRange", fp->WideDRange, fp_drange_priority);
     rc |= dump_property(f, fmt, "FilmSimulation", fp->FilmSimulation, fp_film_sim);
-    rc |= dump_property(f, fmt, "BlackImageTone", fp->BlackImageTone, fp_range_extended);
-    rc |= dump_property(f, fmt, "MonochromaticColor_RG", fp->MonochromaticColor_RG, fp_range_extended);
+    rc |= dump_property(f, fmt, "BlackImageTone", fp->BlackImageTone, fp_range_mono_shift_warm_cold);
+    rc |= dump_property(f, fmt, "MonochromaticColor_RG", fp->MonochromaticColor_RG, fp_range_mono_green_magenta);
     rc |= dump_property(f, fmt, "GrainEffect", fp->GrainEffect, fp_grain_effect);
     rc |= dump_property(f, fmt, "GrainEffectSize", fp->GrainEffectSize, fp_grain_effect_size);
     rc |= dump_property(f, fmt, "ChromeEffect", fp->ChromeEffect, fp_chrome_effect);
@@ -97,8 +97,8 @@ int fp_dump_struct(FILE* f, const enum FpDumpFormat fmt, const struct FujiProfil
     rc |= dump_property(f, fmt, "SmoothSkinEffect", fp->SmoothSkinEffect, fp_on_off);
     rc |= dump_property(f, fmt, "WBShootCond", fp->WBShootCond, fp_white_balance_shoot_cond);
     rc |= dump_property(f, fmt, "WhiteBalance", fp->WhiteBalance, fp_white_balance_mode);
-    rc |= dump_property(f, fmt, "WBShiftR", fp->WBShiftR, fp_range_extended);
-    rc |= dump_property(f, fmt, "WBShiftB", fp->WBShiftB, fp_range_extended);
+    rc |= dump_property(f, fmt, "WBShiftR", fp->WBShiftR, fp_range_wb_shift);
+    rc |= dump_property(f, fmt, "WBShiftB", fp->WBShiftB, fp_range_wb_shift);
     rc |= dump_property(f, fmt, "WBColorTemp", fp->WBColorTemp, fp_white_balance_color_temp);
     rc |= dump_property(f, fmt, "HighlightTone", fp->HighlightTone, fp_get_highlight_tone(fp));
     rc |= dump_property(f, fmt, "ShadowTone", fp->ShadowTone, fp_get_shadow_tone(fp));
@@ -185,24 +185,13 @@ static int parse_conv_profile_property(struct FujiProfile* fp, const char* key, 
         // overrides WhiteBalance and uses RAW-file internal White Balance setting
         return validate_lookup(value, &fp->WBShootCond, fp_white_balance_shoot_cond);
     } else if (!strcmp(key, "WhiteBalance")) {
-        //
         return validate_lookup(value, &fp->WhiteBalance, fp_white_balance_mode);
     } else if (!strcmp(key, "WBColorTemp")) {
         return validate_lookup(value, &fp->WBColorTemp, fp_white_balance_color_temp);
     } else if (!strcmp(key, "WBShiftR")) {
-        if (value == NULL)
-            return -1;
-        int val = strtol(value, NULL, 0);
-        if (!(val >= -10 && val <= 10))
-            return -1;
-        fp->WBShiftR = val * 10;
+        return validate_lookup(value, &fp->WBShiftR, fp_range_wb_shift);
     } else if (!strcmp(key, "WBShiftB")) {
-        if (value == NULL)
-            return -1;
-        int val = strtol(value, NULL, 0);
-        if (!(val >= -10 && val <= 10))
-            return -1;
-        fp->WBShiftR = val * 10;
+        return validate_lookup(value, &fp->WBShiftB, fp_range_wb_shift);
     } else if (!strcmp(key, "HighlightTone")) {
         return validate_lookup(value, &fp->HighlightTone, fp_get_highlight_tone(fp));
     } else if (!strcmp(key, "ShadowTone")) {
@@ -222,13 +211,7 @@ static int parse_conv_profile_property(struct FujiProfile* fp, const char* key, 
     } else if (!strcmp(key, "WideDRange")) {
         return validate_lookup(value, &fp->WideDRange, fp_drange_priority);
     } else if (!strcmp(key, "BlackImageTone")) {
-        if (value == NULL)
-            return -1;
-        int val = strtol(value, NULL, 0);
-        if (!(val >= -18 && val <= 18)) {
-            return -1;
-        }
-        fp->BlackImageTone = val * 10;
+        return validate_lookup(value, &fp->BlackImageTone, fp_range_mono_shift_warm_cold);        
     } else if (!strcmp(key, "MonochromaticColor_RG")) {
         int val;
         if (value == NULL) { // self-closed tag is interpreted as 1
