@@ -6,6 +6,7 @@
 #endif
 #include "ezxml.h"
 #include "fp.h"
+#include "data.h"
 #include <stdlib.h>
 #include <inttypes.h>
 
@@ -46,7 +47,7 @@ static int dump_property(FILE* f, const enum FpDumpFormat fmt, const char* label
         }
         return 0;
     } else {
-        for (int i = 0; tbl[i].key != 0; i++) {
+        for (int i = 0; !(tbl[i].key == NULL && tbl[i].value == 0); i++) {
             if (tbl[i].value == value) {
                 switch (fmt) {
                 case FP_FORMAT_XML:
@@ -62,7 +63,14 @@ static int dump_property(FILE* f, const enum FpDumpFormat fmt, const char* label
         // if not found in lookup
         if (value == 0) {
             // 0 is kind of special, as d185 can be 0, when NA/ignore
-            fprintf(f, "%23s: %10d (outside of lookup)\n", label, value);
+            switch (fmt) {
+                case FP_FORMAT_XML:
+                    fprintf(f, "  <%s/>\n", label);
+                    break;
+                case FP_FORMAT_HUMAN_READABLE:
+                    fprintf(f, "%23s: %10d (outside of lookup)\n", label, value);
+                    break;
+                }           
             return 0;    
         } else {
             fp_set_error("Invalid value %x for %s\n", value, label);
@@ -354,14 +362,17 @@ static int sanitize_parsed_conv_profile(struct FujiProfile* fp)
             fp->BlackImageTone = 0;
             break;
         }
-
-	
 }
 
 int fp_parse_fp1(const char* path, struct FujiProfile* fp)
 {
     memset(fp, 0, sizeof(struct FujiProfile));
     ezxml_t xml = ezxml_parse_file(path);
+
+    if (xml == NULL) {
+        fp_set_error("Cannot parse the XML file");
+        return -1;
+    }
 
     if (strcmp(xml->name, "ConversionProfile") != 0) {
         fp_set_error("Root XML node is not ConversionProfile");
